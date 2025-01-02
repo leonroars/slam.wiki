@@ -1,6 +1,6 @@
 **[요구사항 분석](https://github.com/leonroars/hhp7-concert-reservation/wiki/요구사항-분석)** 
 
-**[UML : Flow Chart & Sequence Diagrams]()**
+**[UML : Flow Chart & Sequence Diagrams](https://github.com/leonroars/hhp7-concert-reservation/wiki/UML-:-Flow-Chart-&-Sequence-Diagrams)**
 
 **[도메인 분석]()**
 
