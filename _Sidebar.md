@@ -2,6 +2,8 @@
 
 **[UML : Flow Chart & Sequence Diagrams](https://github.com/leonroars/hhp7-concert-reservation/wiki/UML-:-Flow-Chart-&-Sequence-Diagrams)**
 
+**[데이터 모델링](https://github.com/leonroars/hhp7-concert-reservation/wiki/데이터-모델링)**
+
 **[도메인 분석]()**
 
 **[API Specification]()**
