@@ -5,7 +5,7 @@
 >
 > <small> 2. Caching Design Patterns </small>
 >
-> <small> 3. Server-side 에서의 Caching </small> : 왜 필요한가 / 발생 가능한 문제점.
+> <small> 3. Server-side 에서의 Caching : 필요성과 발생 가능 문제 </small>
 >
 > <small> 4. Cache의 조건 : 왜 Redis는 Cache로서 적절한가?</small>
 >
