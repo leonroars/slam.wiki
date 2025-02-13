@@ -7,7 +7,7 @@
 >  
 > *[II. 현행 서비스 내 최적화 필요 Query 특정](https://github.com/leonroars/hhp7-concert-reservation/wiki/DB-Indexing-%EC%9D%84-%ED%99%9C%EC%9A%A9%ED%95%9C-DB-Performance-%EC%B5%9C%EC%A0%81%ED%99%94/_edit#ii-%EC%B5%9C%EC%A0%81%ED%99%94%EA%B0%80-%ED%95%84%EC%9A%94%ED%95%9C-%ED%85%8C%EC%9D%B4%EB%B8%94-%EB%B0%8F-%EC%BB%AC%EB%9F%BC-%EC%B6%94%EB%A6%AC%EA%B8%B0--%EB%8B%A4%EC%A4%91-%EC%A1%B0%EA%B1%B4-%EA%B2%80%EC%83%89-%EC%BF%BC%EB%A6%AC-%EB%B0%8F-%EB%AC%B8%EC%9E%90%EC%97%B4-%EC%A1%B0%EA%B1%B4-%EA%B2%80%EC%83%89-%EC%A4%91%EC%8B%AC%EC%9C%BC%EB%A1%9C)*
 >  
-> *[III. Table 별 Indexing 적용 대상 및 적용 계획 확정](https://github.com/leonroars/hhp7-concert-reservation/wiki/DB-Indexing-%EC%9D%84-%ED%99%9C%EC%9A%A9%ED%95%9C-DB-Performance-%EC%B5%9C%EC%A0%81%ED%99%94/_edit#iii-indexing-%EC%A0%81%EC%9A%A9-%EC%A0%84%ED%9B%84-%EC%84%B1%EB%8A%A5-%EB%B9%84%EA%B5%90%EB%A5%BC-%EC%9C%84%ED%95%9C-%EC%8B%A4%ED%97%98-%EA%B3%84%ED%9A%8D-%EC%84%B8%EC%9A%B0%EA%B8%B0)*
+> *[III. Indexing 적용 전/후 성능 비교를 위한 실험 계획(?) 세우기](https://github.com/leonroars/hhp7-concert-reservation/wiki/DB-Indexing-%EC%9D%84-%ED%99%9C%EC%9A%A9%ED%95%9C-DB-Performance-%EC%B5%9C%EC%A0%81%ED%99%94/_edit#iii-indexing-%EC%A0%81%EC%9A%A9-%EC%A0%84%ED%9B%84-%EC%84%B1%EB%8A%A5-%EB%B9%84%EA%B5%90%EB%A5%BC-%EC%9C%84%ED%95%9C-%EC%8B%A4%ED%97%98-%EA%B3%84%ED%9A%8D-%EC%84%B8%EC%9A%B0%EA%B8%B0)*
 > 
 > *[IV. Indexing 적용 전/후 비교를 위한 실험 환경 설정](https://github.com/leonroars/hhp7-concert-reservation/wiki/DB-Indexing-%EC%9D%84-%ED%99%9C%EC%9A%A9%ED%95%9C-DB-Performance-%EC%B5%9C%EC%A0%81%ED%99%94/_edit#iv-%EB%B9%84%EA%B5%90-%EC%8B%A4%ED%97%98-%EA%B2%B0%EA%B3%BC)*
 > 
@@ -625,31 +625,22 @@ seat 테이블은 concert_schedule_id 컬럼에 인덱싱을 수행하는 것이
 
 <br></br>
 
-### `reservation`
-    - `status` 기준 검색 case 와 `concert_schedule_id` & `user_id` 기준 검색 case 가 명확하게 분리.
-    - 무엇을 인덱싱을 하면 좋을지 판단이 잘 서지 않는다…
-- 삽입이 빈번한데,,,, 삽입과 조회가 모두 빈번,,,,, 일단 적용하고 마지막에 실제라면 넣는 것을 좀 더 고민해보아야 한다를 넣기! 그리고 코치님께 질문드려보자!
+### 3. `reservation`
+#### 3.1 쿼리 분석 및 고려사항
+>**조건 분리**
+ - reservation 테이블의 경우, status 기준 검색과 concert_schedule_id 및 user_id 기준 검색 케이스가 명확하게 구분되어 있습니다.
+>**삽입과 조회 빈도**
+ - 삽입과 조회가 모두 빈번하게 발생하는 테이블로, 인덱스 생성 시 삽입 성능에 미치는 영향을 고려해야 합니다.
+  - Scheduler 에 의해, 만료된 가예약의 삭제 혹은 예약 확정 처리와 같은 변경 작업이 짧은 주기로 서버가 실행되는 내내 발생하기 때문.
+ - 삽입 시 평균적으로 O(log n)의 시간 복잡도를 가지며, 리밸런싱으로 인한 추가 비용이 발생할 수 있습니다.
 
-보자,, 삽입의 경우 평균적으로 O(log n)
-여기에 Rebalancing 으로 인한 시간복잡도.. 를 감안해도 마찬가지.
-n개 넣으면 O(n log n). 
+#### 3.2 인덱싱 전략 평가
+> **복합 인덱스 적용 가능성**
+ - concert_schedule_id와 user_id를 복합 키로 구성하는 방안을 고려할 수 있으나, 삽입과 업데이트 빈도에 따른 인덱스 유지 비용을 감안해야 합니다.
 
-그런데.. 
-
-매번 정렬하고 가지고 오는 건 말도 안돼. O(n log n) + O(n) -> O(n log n) 최악의 경우
-인덱스 만들어두고 매번 삽입을 하고 효율적으로 가져온다면, 개략적으로 O(n log n) + O(log n) -> O(n log n)
-Big O notation 특성 상 표기 자체는 동일하나, 엄밀한 효율성 차이가 존재함.
-
-Stack overflow - "매일 1,000 건 업데이트라면 그렇게 많지도 않아.."
-
-공연 예매 같은 경우라면?
-- 공연장 하나가 작게는 500(소극장) ~ 8만명(잠실 주 경기장 규모)
-- 물론 주 경기장 규모는 국내에서 손 꼽히므로,,, 잠시 미뤄둔다면 피라미드 형태의 분포가 있을 것으로 생각해볼 수 있다.
-	- 작은 공연장이 가장 많고, 공연장 규모가 커질 수록 수는 적어지고.
-- 뭐가 됐던, 하루에 만약 동시에 예약 열리는 공연일정 수가,,,, 30개? 라고 한다면,,
-	- 정말 최악일 경우 얘네가 모두 동시에 열린다? -> 하루에 생성되는 예약 건만 30만 정도 일수도있다.(여기서는 공연장의 수와 규모, 통상 일 평균 예매 공연 수 보다는, 전국민 6000만명 중에서 몇 명이나 공연을 보러 다니고, 예매를 할 만큼 열의가 있는가에 관한 Huristic 한 추론을 하기.)
-	- 그럼 일 평균 30만개의 행이 추가되고,, 어떤 건(이중 10%가 꾸준히) 스케쥴러에 의해 10초 단위 혹은 3분 단위로 상태가 변경(Update 되고)
-	- 감당이 안됌.
+3.3 결론
+삽입과 조회가 모두 빈번하므로, 추가적인 보조 인덱스를 생성하지 않습니다.
+---
 
 ## III. Indexing 적용 전/후 성능 비교를 위한 실험 계획(?) 세우기
 
@@ -677,6 +668,10 @@ Stack overflow - "매일 1,000 건 업데이트라면 그렇게 많지도 않아
 ### 3. *성능 비교 지표 선정*
 - 'EXPLAIN' 키워드를 통해 쿼리 실행 계획에 대한 논리적 시간 복잡도 계산 및 평가
 - 실제 쿼리 실행 속도를 바탕으로 한 정량 지표 평가
+
+### 4. 실험 대상 테이블/필드
+1) `concertschedule` : `(reservation_start_at, reservation_end_at)`
+2) `seat` : `(concert_schedule_id)`
 
 <br></br>
 <br></br>
@@ -725,17 +720,15 @@ SELECT * FROM mydatabase.concertschedule
               (cost=7381 rows=19254) (actual time=0.277..17.2 rows=7357 loops=1)
             
             ```
-
-### 3. `reservation`
-
-<br></br>
-<br></br>
+---
 
 ## V. 결론 : DB Indexing 의 유효성에 대한 고찰
 
 "왜 카디널리티의 차이에 따라 인덱싱의 효율도 달라지는 것일까?" => B-Tree 의 구조로 예시
 "왜 쓰기가 잦은 테이블에 대한 Indexing 을 도입 이전에 고민해보아야할까?" => Rebalancing cost
 "분명히 인덱스 생성에 필요한 시간/공간 비용이 존재함에도 고려해야하는 이유" => 한 번의 수고로 일반적인 유즈케이스의 대다수를 차지하는 읽기 연산에서 확실한 효율성을 제공하기 때문.
+
+---
 
 ## VI. Bonus : 내 쿼리가 빠를 리가 없어!
 - 알고보니 INSERT & Import From Data 하는 과정에서 InnoDB 의 Buffer Pool 에 바로 써버리는 최적화가 존재. 이걸 당했다.
@@ -744,133 +737,3 @@ SELECT * FROM mydatabase.concertschedule
 - 이 부분이 작용하여 쿼리의 처리 속도가 비정상적으로 빨라 10만 건의 데이터 조회 실험에서 신뢰할 수 있는 실험 결과가 도출되지 않음
 - 이를 해결하기 위해 Buffer Pool 을 8MB 로 제한하여 실행하였더니 통상적인 상황에서의 결과라고 생각할 수 있는 수치가 도출되었음.
 
-
-## 멘토링 질문 사항
-
-4. 인덱스 적용 전/후 실행 속도의 차이가 비일관적입니다. 다음의 지표를 통해 비교하였습니다.
-    - 단순 쿼리 실행 속도
-    - `EXPLAIN ANALYZE` 이용 측정
-    
-    위의 문제에 대한 다음과 같은 나름의 가설을 세워보았습니다.
-    
-    <aside>
-    💡
-    
-    ```
-    - 설정 : 100,000 개의 mock data
-    - 가설 : 인덱스가 없다면 String 형태로 표현되는 datatime 필드 값을 두 번 비교 및 Filter 하기 때문에 느릴 것이다.
-    - 결과 : 0.0067 sec... 가설 기각. => 6.7ms
-    - 가설 기각 원인에 대한 추론
-     - 실험 환경 원인 : MySQL 서버가 결국 내 컴퓨터의 로컬 자원에 근거하여 동작하고 있기 때문에 실제로는 SSD I/O 발생 -> 아주 빠를 것. (HDD 기반의 I/O => 1/100)
-     - 모수 데이터 크기 원인 : MySQL Optimizer 및 설계자들이 바라보고 자신들의 프로덕트가 활용되길 기대하는 환경에 비해 턱없이 모자란 100,000 개의 데이터.
-    - 생각해보아야 할 것.
-      - 정말로 이 쿼리는 논리적으로 느린가?
-      - 다른 변인이 있는 걸까? : 인덱스 시행 컬럼의 값 분포의 무작위성이 적어 실제 카디널리티가 낮다 등,,,
-      
-    
-    ```
-    
-    </aside>
-    
-5. `reservation` 테이블의 Indexing 적용 방안에 대한 고민
-- 서비스에서 해당 테이블 대상 시행 쿼리
-    - *특정 사용자의 특정 공연 일정 예약 조회*
-    
-    ```sql
-    SELECT r FROM ReservationJpaEntity r 
-    	WHERE r.concertScheduleId = :concertScheduleId 
-    		AND r.userId = :userId
-    ```
-    
-    - *만료 대상 가예약 목록 조회*
-    
-    ```sql
-    SELECT r FROM ReservationJpaEntity r 
-    	WHERE r.status = 'BOOKED' 
-    		AND r.expiredAt < CURRENT_TIMESTAMP
-    ```
-    
-- 위와 같이 `status` 기준 검색 case 와 `concert_schedule_id` & `user_id` 기준 검색 case 가 명확하게 분리되어 있습니다.
-- 이 경우 코치님이라면 어떤 기준으로 인덱싱을 하실지 궁금합니다.
-
-
-
-
-
-```java
-
-@Transactional
-public 좌석가예약() {
-
-	seatService.reserveSeat(); // 좌석 선점
-	reseravtionService.create가예약();
-
-}
-
-V
-
-6. 불완전한 분리 중 : Spring AOP 에서 제공되는 @TransactionalEVent..사용(Monolithic Server 내에서 패키지 단위, 설계 단위로만 분리되어있음)
-
-
-
-public class SeatService {
-
-	@Transactional
-	@TransactionalEventListener
-	public reserveSeat() {
-	
-	}
-
-}
-
-public class ReservationService {
-
-
-	@Transactional
-	@TransactionalEventPublisher
-	public create가예약() {..}
-	
-}
-
-Orchestrator 패턴에 가깝지 않나요?????
-
-
-그렇게 말씀하시는 그 도식이 있잖아요, 무엇에 대한 이해이신가요?
-
-
-이벤트 발행/청취 주체는 : 모든 서비스 메서드겠죠???
-
-헷갈릴 수도 있는게 지금보면
-
-이벤트 처리(빌헹, 듣기, 전해주기) -> 누가 모든 서비스를 아울러서 해주고 있잖아요?
-
-Facade ????
-
-
-그 계층의 존재 맞습니다 동의합니다!!1
-
-
-이게,,, 궁극적으로는,,,
-
-
-분리된 도메인이 서로의 성패를 알아야할까요? => 궁극적인 도달해야되는 지점
-
-PENDING :
-
-
-바로 
-
-좌석선점();
-가예약 생성
-
-
-예약조회
-잔액 조회
-<예약 확정 대기 중>
-차감
-예약 확정
-
-
-
-
-```
