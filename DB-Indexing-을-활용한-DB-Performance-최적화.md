@@ -677,63 +677,104 @@ seat 테이블은 concert_schedule_id 컬럼에 인덱싱을 수행하는 것이
 <br></br>
 
 ## IV. 비교 실험 결과 
+### 1. `seat`
 
-#### 1. `seat`
+#### a. 인덱스 생성 전
+
+인덱스가 없는 상태에서는 전체 테이블(약 1,107,879개의 행)을 스캔하며, 상태(`status`)에 따라 약 780ms ~ 860ms의 실행 시간이 소요되었습니다.
+
+또한 쿼리 실행 계획 상, `seat` 테이블의 쿼리 실행 계획은 `type`이 `ALL`로 나타나며 1,107,879개의 행을 전수 스캔하는 모습을 보여주었습니다.
+
+| No. | id | select_type | table | type | key | rows     | Extra       | Execution Time        | Note                                  |
+|-----|----|-------------|-------|------|-----|----------|-------------|-----------------------|---------------------------------------|
+| 1   | 1  | SIMPLE      | seat  | ALL  | –   | 1,107,879| Using where | 0.778 ~ 0.867 sec     | status: **UNAVAILABLE**, No INDEX     |
+| 2   | 1  | SIMPLE      | seat  | ALL  | –   | 1,107,879| Using where | 0.856 sec             | status: **AVAILABLE**, No INDEX       |
+
+#### b. 인덱스 생성 후  
+*(인덱스 생성 소요 시간: 약 2초)*
+
+인덱스 생성 후에는 `seat_schedule_pk` 인덱스를 활용하여, 조건에 맞는 50개의 행만 대상으로 조회하므로 실행 시간이 극적으로 단축되었습니다.
+
+이러한 단축의 배경은 EXPLAIN 키워드로 알아본 쿼리 실행 계획에서 파악해볼 수 있습니다.
+
+인덱스 생성 후에는 `type`이 `ref`로 변경되어, 인덱스 `seat_schedule_pk`를 통해 `concert_schedule_id`를 기반으로 50개의 행만을 대상으로 효율적으로 조회하는 것을 확인할 수 있습니다. 
+
+또한 "Using where"와 함께 제시된 결과는 인덱스가 조건에 부합하는 소규모 행 집합만을 대상으로 작동함을 의미합니다.
+
+| No. | id | select_type | table | type | key              | key_len | ref   | rows | filtered | Extra       | Execution Time         | Note                                  |
+|-----|----|-------------|-------|------|------------------|---------|-------|------|----------|-------------|------------------------|---------------------------------------|
+| 3   | 1  | SIMPLE      | seat  | ref  | seat_schedule_pk | 1023    | const | 50   | 10.00    | Using where | 0.022 ~ 0.0014 sec     | status: **UNAVAILABLE**               |
+| 4   | 1  | SIMPLE      | seat  | ref  | seat_schedule_pk | 1023    | const | 50   | 10.00    | Using where | 0.0039 → 0.0035 sec     | status: **AVAILABLE**                 |
+
+- **실행 시간 비교**: 인덱스 적용 전 평균 800ms에서 인덱스 적용 후 2.2~3.5ms로, 약 99% 이상의 시간 단축(200배 이상의 성능 향상)을 달성하였습니다.
+- **평가**: 인덱스가 매우 효과적으로 작동하여 불필요한 전체 스캔을 제거하고, 소규모 행 집합만을 대상으로 처리함을 확인할 수 있습니다.
+
+---
 
 ### 2. `concertschedule`
 
-1. 수행 쿼리
+#### a. 인덱스 미적용
 
-```sql
-SELECT * FROM mydatabase.concertschedule 
-	WHERE current_timestamp() >= mydatabase.concertschedule.reservation_start_at
-	 AND current_timestamp() < concertschedule.reservation_end_at;
-```
+인덱스가 없을 경우 전체 테이블 스캔이 이루어지며, 단순 조회 시 약 11ms ~ 14ms의 실행 시간이 소요되었습니다.
 
-2. 첫 번째 실험 : 데이터 10,000 개
-    1. 10회 실행 결과 without Index : 14ms ~ 11ms
-    2. 10회 실행 결과 /w Index : 10ms ~ 68ms => 유의미한 차이가 없어보임.
-    3. `BETWEEN DATE AND DATE` 보단 빨랐지만 소수점 아래 세번 째 자리 단위에서의 차이이므로 유의미해 보이지 않는다.
-3. 두 번째 실험 : 데이터 100,000개
-    4. 10회 실행 결과 without Index : 11ms sec
-        - `EXPLAIN ANALYZE` 실행 결과
-            
-            ```sql
-            -> Filter: 
-             ((<cache>(now()) >= mydatabase.concertschedule.reservation_start_at)
-               and (<cache>(now()) < mydatabase.concertschedule.reservation_end_at))
-               (cost=1342 rows=10610) (actual time=0.0488..32.2 rows=7357 loops=1)
-               
-            -> Table scan on concertschedule  
-            (cost=1342 rows=95512) (actual time=0.0415..27.1 rows=100000 loops=1)
-            ```
-            
-    5. 10회 실행 결과 /w Index : 14ms
-        - `EXPLAIN ANALYZE` 실행 결과
-            
-            ```sql
-            -> Index range scan
-            	  on concertschedule using reservation_period 
-            		over (NULL < reservation_start_at <= '2025-02-10 13:19:23.000000')
-            		, with index condition: ((<cache>(now()) >= mydatabase.concertschedule.reservation_start_at) 
-            														and (<cache>(now()) < mydatabase.concertschedule.reservation_end_at))
-              (cost=7381 rows=19254) (actual time=0.277..17.2 rows=7357 loops=1)
-            
-            ```
+| No. | id | select_type | table            | type | key | rows     | filtered | Extra       | Execution Time | Note                                      |
+|-----|----|-------------|------------------|------|-----|----------|----------|-------------|----------------|-------------------------------------------|
+| 1   | 1  | SIMPLE      | concertschedule  | ALL  | –   | 1,003,302| 11.11    | Using where | 0.011 sec      | No INDEX                                  |
+| 2   | 1  | SIMPLE      | concertschedule  | ALL  | –   | 1,003,302| 1.11     | Using where | 0.014 sec      | No INDEX / with 추가 `status` 조건 적용   |
+
+#### b. 인덱스 적용  
+*(인덱스 생성 소요 시간: 약 1.105초)*
+
+복합 인덱스 `(reservation_start_at, reservation_end_at)` 적용 후, 범위 스캔(`range`)과 인덱스 조건 필터링이 가능해져 실행 시간이 약 8.4ms ~ 9ms로 단축되었습니다.
+
+| No. | id | select_type | table            | type  | key               | key_len | ref  | rows   | filtered | Extra                             | Execution Time | Note                                                         |
+|-----|----|-------------|------------------|-------|-------------------|---------|------|--------|----------|-----------------------------------|----------------|--------------------------------------------------------------|
+| 3   | 1  | SIMPLE      | concertschedule  | range | reservation_period| 9       | –    | 35,648 | 33.33    | Using index condition             | 0.0090 sec     | Using Index(**reservation_start_at**, **reservation_end_at**) |
+| 4   | 1  | SIMPLE      | concertschedule  | range | reservation_period| 9       | –    | 35,648 | 33.33    | Using index condition; Using where| 0.0084 sec     | 추가 조건 적용 (내부에서 한 번 더 `status` 로 비교)                   |
+
+- **실행 시간 비교**: 15%~25%의 성능 향상을 달성하였습니다.
+- **평가**: 비록 절대 실행 시간이 밀리초 단위로 차이가 나지만, 고부하 환경에서는 누적 효과가 크며, 인덱스를 통한 범위 스캔 및 인덱스 조건 필터링이 효율적으로 작동함을 확인할 수 있습니다.
+
 ---
 
-## V. 결론 : DB Indexing 의 유효성에 대한 고찰
+### 종합 평가 및 고려사항
 
-"왜 카디널리티의 차이에 따라 인덱싱의 효율도 달라지는 것일까?" => B-Tree 의 구조로 예시
-"왜 쓰기가 잦은 테이블에 대한 Indexing 을 도입 이전에 고민해보아야할까?" => Rebalancing cost
-"분명히 인덱스 생성에 필요한 시간/공간 비용이 존재함에도 고려해야하는 이유" => 한 번의 수고로 일반적인 유즈케이스의 대다수를 차지하는 읽기 연산에서 확실한 효율성을 제공하기 때문.
+- **초기 인덱스 생성 비용**:  
+  - `concertschedule`의 경우 1.105초, `seat`의 경우 2초 정도의 초기 인덱스 생성 비용이 발생하지만, 장기적으로 조회 성능 향상 효과가 이를 상쇄합니다.
+  
+- **실행 시간 단축 효과**:  
+  - `seat` 테이블은 전체 스캔에서 인덱스 활용으로 약 200배 이상의 성능 향상이 나타났으며,  
+  - `concertschedule` 테이블은 고부하 상황에서 약 15%~25%의 향상이 관찰되었습니다.
+   - 하지만 `seat` 대상 쿼리에 비해 향상이 도드라지지 않은 부분에 대한 고민이 필요했습니다.
+    - **이는 이미 `reservation_start_at` 과 `reservation_end_at` 필드의 선택도가 이미 충분히 높아 인덱스가 적용되지 않아도 효율적으로 처리가 되고 있었기 때문이라고 생각합니다.**
+  
+- **인덱스 유효성**:  
+  - 두 테이블 모두 인덱스 적용으로 불필요한 전체 스캔을 피하고, 필요한 행만을 빠르게 조회할 수 있게 되어 인덱스의 유효성이 입증되었습니다.
 
 ---
 
 ## VI. Bonus : 내 쿼리가 빠를 리가 없어!
-- 알고보니 INSERT & Import From Data 하는 과정에서 InnoDB 의 Buffer Pool 에 바로 써버리는 최적화가 존재. 이걸 당했다.
-- InnoDB의 Buffer Pool 이란, 빠른 Data fetch 를 위해 InnoDB에게 할당된 메모리 영역 중 Schema 별 Row를 복사해두기 위해 일부 할애한 영역.
-- 읽기 지연 시간 단축을 위함.
-- 이 부분이 작용하여 쿼리의 처리 속도가 비정상적으로 빨라 10만 건의 데이터 조회 실험에서 신뢰할 수 있는 실험 결과가 도출되지 않음
-- 이를 해결하기 위해 Buffer Pool 을 8MB 로 제한하여 실행하였더니 통상적인 상황에서의 결과라고 생각할 수 있는 수치가 도출되었음.
+### 1. 배경
+- 데이터 10만 개 대상 실험 시 지나치게 빠른 쿼리 실행 속도를 보여 당황했습니다.
+- 심지어 인덱스 적용 전/후의 차이가 거의 없었습니다.
+
+### 2. 가설 기각의 원인 추론
+이러한 현상의 원인으로 크게 다음의 네 가지를 고려해보았습니다.
+- 실험 환경 원인 : MySQL 서버가 결국 내 컴퓨터의 로컬 자원에 근거하여 동작하고 있기 때문에 실제로는 SSD I/O 발생 -> 아주 빠를 것. (HDD 기반의 I/O => 1/100)
+- 모수 데이터 크기 원인 : MySQL Optimizer 및 설계자들이 바라보고 자신들의 프로덕트가 활용되길 기대하는 환경에 비해 턱없이 모자란 100,000 개의 데이터.
+- 가설 수립 근거가 충분하지 않음 : 논리적으로도 이미 해당 쿼리가 충분히 빠를 수 있다.
+- 내가 파악하지 못한 MySQL 의 최적화
+
+### 3. 알고보았더니...
+- 알고보니 INSERT & Import From Data 하는 과정에서 InnoDB 의 Buffer Pool 에 바로 써버리는 최적화가 존재이걸 당했다.
+> InnoDB의 Buffer Pool 이란, 빠른 Data fetch 를 위해 InnoDB에게 할당된 메모리 영역 중 Schema 별 Row를 복사해두기 위해 일부 할애한 영역.
+> 
+> 읽기 지연 시간 단축을 위함.
+
+- 이 부분이 작용하여 쿼리의 처리 속도가 비정상적으로 빨라 10만 건의 데이터 조회 실험에서 신뢰할 수 있는 실험 결과가 도출되지 않았던 것이었습니다.
+- 이를 해결하기 위해 Buffer Pool 을 8MB 로 제한하여 실행하였더니 통상적인 상황에서의 결과라고 생각할 수 있는 수치가 도출되었고 인덱스 적용 전후의 차이도 발견했습니다.
+
+### 4. 결론
+실제로는 위의 가설 모두 비율의 차이일뿐 해당 현상에 영향을 주었다고 생각합니다.
+하지만 가장 도드라진 기여도를 차지한 것은 역시 MySQL Buffer Pool 활용 최적화로 인해 Table 의 Row 대부분이 메모리에 적재되어 아주 빠르게 처리되었기 때문을 확인하였습니다!
 
