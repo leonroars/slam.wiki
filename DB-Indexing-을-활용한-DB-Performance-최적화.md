@@ -427,7 +427,7 @@ Index 된 필드들에 대한 WHERE 절인 경우, 이에 대한 검증을 Stora
 
 <br></br>
 
-5. Index Skip Scan
+#### 5. Index Skip Scan
 Index Skip Scan 이란, 복합 Index로 지정된 컬럼들 중 첫 번째 컬럼에 대한 조건이 `WHERE` 절에 존재하지 않고 두 번째 컬럼에 대한 조건만 주어지더라도,  
 두 번째 인덱스 컬럼에 근거한 Scan을 시행하는 것을 의미합니다.
 
