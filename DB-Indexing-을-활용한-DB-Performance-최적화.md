@@ -389,7 +389,7 @@ SELECT * FROM users WHERE user_id = 12345;
 
 이미 PK 혹은 `UNIQUE` 키워드가 선언된 컬럼의 값을 검색할 때 인덱스를 모두 타면 그것 또한 인덱스를 만들어두고 제대로 활용하지 못하는 것입니다.
 
-앞서 기술하였듯, InnoDB 가 Clustered Index 를 생성하고 관리하고 있기 때문에 위와 같은 쿼리의 경우 Tree 를 타며 비교하지 않고 곧장 해당 값을 가지 Row 에 접근 가능합니다.
+앞서 기술하였듯, InnoDB 가 Clustered Index 를 생성하고 관리하고 있기 때문에 위와 같은 쿼리의 경우 Tree 를 타며 비교하지 않고 곧장 해당 값을 가진 Row 에 접근 가능합니다.
 
 #### 3. 3. Index Full Scan
 
