@@ -710,7 +710,7 @@ seat 테이블은 concert_schedule_id 컬럼에 인덱싱을 수행하는 것이
 | No. | id | select_type | table | type | key              | key_len | ref   | rows | filtered | Extra       | Execution Time         | Note                                  |
 |-----|----|-------------|-------|------|------------------|---------|-------|------|----------|-------------|------------------------|---------------------------------------|
 | 3   | 1  | SIMPLE      | seat  | ref  | seat_schedule_pk | 1023    | const | 50   | 10.00    | Using where | 0.022 ~ 0.0014 sec     | status: **UNAVAILABLE**               |
-| 4   | 1  | SIMPLE      | seat  | ref  | seat_schedule_pk | 1023    | const | 50   | 10.00    | Using where | 0.0039 → 0.0035 sec     | status: **AVAILABLE**                 |
+| 4   | 1  | SIMPLE      | seat  | ref  | seat_schedule_pk | 1023    | const | 50   | 10.00    | Using where | 0.0039 ~ 0.0035 sec     | status: **AVAILABLE**                 |
 
 - **실행 시간 비교**: 인덱스 적용 전 평균 800ms에서 인덱스 적용 후 2.2~3.5ms로, 약 99% 이상의 시간 단축(200배 이상의 성능 향상)을 달성하였습니다.
 - **평가**: 인덱스가 매우 효과적으로 작동하여 불필요한 전체 스캔을 제거하고, 소규모 행 집합만을 대상으로 처리함을 확인할 수 있습니다.
